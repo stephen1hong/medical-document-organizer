@@ -1,0 +1,3 @@
+﻿PMC11645272  # Cross-topic FINE-HEART analysis
+PMC11371894  # Heart failure review
+PMC11642592  # Out-of-scope appendicitis review

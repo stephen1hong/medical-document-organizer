@@ -1,0 +1,4 @@
+pmcid,status,primary_folder_id,evidence_paragraph_id,reason
+PMC11371894,filed,heart_failure,PMC11371894:p0001,Introduction identifies HFpEF diagnosis assessment and treatment as the focus
+PMC11642592,out_of_scope,,PMC11642592:p0002,Introduction defines the scope as acute appendicitis diagnosis and surgical outcomes
+PMC11645272,needs_review,,PMC11645272:p0002,Pooled analysis evaluates outcomes across heart failure and CKD with type 2 diabetes
