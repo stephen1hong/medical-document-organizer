@@ -67,3 +67,8 @@ If a download times out, rerun the fetch command. It skips files already saved. 
 Open [the demo in your browser](http://127.0.0.1:8001/). Expand a paper and click **Run classification**. Start with **FINE-HEART** under **Needs review**. The live result should show three candidate topics and include `PMC11645272:p0002` under heart failure.
 
 The repository tracks the seed list, taxonomy, and labels. Setup generates the downloaded XML, parsed JSON, predictions, and demo HTML locally.
+
+## Contributors
+
+- **Stephen Hong** — Project design, implementation, and testing.
+- **ChatGPT (OpenAI)** — Assisted with design discussions, troubleshooting, and documentation.
