@@ -65,17 +65,35 @@ function encode(file) {
     });
 }
 
-async function request(bundle = false) {
-    const response = await fetch('/archive/organize' + (bundle ? '?download=true' : ''), {
+async function fetchResult(url, options = {}, bundle = false) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 75000);
+    try {
+        const response = await fetch(url, {...options, signal: controller.signal});
+        if (!response.ok) {
+            const error = await response.json().catch(() => null);
+            throw new Error(error?.detail || '服务返回错误（HTTP ' + response.status + '）。');
+        }
+        return await (bundle ? response.blob() : response.json());
+    } catch (error) {
+        if (controller.signal.aborted) {
+            throw new Error('等待服务响应超过 75 秒。请先试用示例，或只上传一个文件重试。');
+        }
+        if (error instanceof TypeError) {
+            throw new Error('无法连接归档服务。请检查网络后重试。');
+        }
+        throw error;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function request(bundle = false) {
+    return fetchResult('/archive/organize' + (bundle ? '?download=true' : ''), {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(batch)
-    });
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail);
-    }
-    return bundle ? response.blob() : response.json();
+    }, bundle);
 }
 
 function folder(name, parent) {
@@ -118,7 +136,7 @@ function render() {
             select.addEventListener('change', async () => {
                 const previous = batch.assignments[row.source];
                 const next = select.value;
-                await perform(async () => {
+                await perform('正在更新归档位置…', async () => {
                     if (next) batch.assignments[row.source] = next;
                     else delete batch.assignments[row.source];
                     try {
@@ -138,9 +156,10 @@ function render() {
     tree.hidden = false;
 }
 
-async function perform(action) {
+async function perform(message, action) {
     if (busy) return;
     busy = true;
+    status.textContent = message;
     for (const element of document.querySelectorAll('button, select, input')) element.disabled = true;
     try {
         await action();
@@ -156,7 +175,7 @@ async function perform(action) {
 }
 
 function organize(files) {
-    return perform(async () => {
+    return perform('正在读取文件…', async () => {
         batch = rows = undefined;
         tree.hidden = true;
         if (!files.length || files.length > 20) throw new Error('请选择 1 到 20 个文件。');
@@ -164,12 +183,10 @@ function organize(files) {
             const limit = /\.pdf$/i.test(file.name) ? 5 : 1;
             if (file.size > limit * 1024 * 1024) throw new Error(file.name + ' 超过 ' + limit + ' MiB。');
         }
-        if (!folders) {
-            const response = await fetch('/archive/folders');
-            if (!response.ok) throw new Error('无法读取目录。');
-            folders = await response.json();
-        }
-        batch = {files: await Promise.all(files.map(encode)), assignments: Object.create(null)};
+        const uploads = await Promise.all(files.map(encode));
+        status.textContent = '正在连接服务并生成目录树，首次使用可能需要等待…';
+        if (!folders) folders = await fetchResult('/archive/folders');
+        batch = {files: uploads, assignments: Object.create(null)};
         rows = await request();
     });
 }
@@ -179,7 +196,7 @@ form.addEventListener('submit', event => {
     organize([...input.files]);
 });
 sample.addEventListener('click', () => organize(samples.map(([name, content]) => new File([content], name))));
-download.addEventListener('click', () => perform(async () => {
+download.addEventListener('click', () => perform('正在生成归档 ZIP…', async () => {
     const url = URL.createObjectURL(await request(true));
     const link = document.createElement('a');
     link.href = url;
