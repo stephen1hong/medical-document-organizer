@@ -68,7 +68,13 @@ Open [the demo in your browser](http://127.0.0.1:8001/). Expand a paper and clic
 
 The repository tracks the seed list, taxonomy, and labels. Setup generates the downloaded XML, parsed JSON, predictions, and demo HTML locally.
 
+## Live demo
+
+[Try the 12-paper demo](https://medical-document-organizer-demo-v1.onrender.com/)
+
+Browse medical research papers by topic, then select **Run classification** to see the filing decision and supporting paragraph IDs. The local setup below uses the original three-paper seed set.
+
 ## Contributors
 
-- **Stephen Hong** — Project design, implementation, and testing.
-- **ChatGPT (OpenAI)** — Assisted with design discussions, troubleshooting, and documentation.
+- **Stephen H.** — Project & architect design, and testing.
+- **ChatGPT (OpenAI)** — Assisted with design discussions, implementation, troubleshooting, and documentation.
