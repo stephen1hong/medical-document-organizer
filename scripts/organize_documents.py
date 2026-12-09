@@ -16,7 +16,7 @@ else:
     from parse_jats import parse_jats
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
-SUPPORTED = {".json", ".xml", ".txt"}
+SUPPORTED = {".json", ".xml", ".txt", ".pdf"}
 QUEUES = {"needs_review": "Needs review", "out_of_scope": "Out of scope"}
 
 
@@ -55,12 +55,46 @@ def load_folders(path: Path) -> dict[str, Path]:
     return folders
 
 
+def load_pdf(path: Path) -> dict:
+    from pypdf import PdfReader
+    from pypdf.errors import PyPdfError
+
+    try:
+        with path.open("rb") as source:
+            reader = PdfReader(source)
+            if reader.is_encrypted:
+                raise ValueError(f"{path.name}: unlock the PDF before uploading.")
+            metadata_title = (reader.metadata.title or "").strip() if reader.metadata else ""
+            pages = [(i, page.extract_text().strip()) for i, page in enumerate(reader.pages, 1)]
+    except (PyPdfError, NotImplementedError) as error:
+        raise ValueError(f"{path.name}: the PDF could not be read.") from error
+
+    pages = [(i, text) for i, text in pages if any(char.isalnum() for char in text)]
+    if not pages:
+        raise ValueError(f"{path.name}: no searchable text. Run OCR and upload the PDF again.")
+
+    # If metadata lacks a title, use the top lines to accommodate wrapped titles.
+    heading = " ".join(line.strip() for line in pages[0][1].splitlines()[:3] if line.strip())
+    title = heading if metadata_title.casefold() in {"", "untitled", "untitled document"} else metadata_title
+    return {
+        "pmcid": path.stem,
+        "title": title,
+        "abstract": "",
+        "paragraphs": [
+            {"paragraph_id": f"{path.stem}:page{i:04d}", "section_path": [f"Page {i}"], "text": text}
+            for i, text in pages
+        ],
+    }
+
+
 def load_document(path: Path) -> dict:
     suffix = path.suffix.lower()
     if suffix == ".json":
         return json.loads(path.read_text(encoding="utf-8-sig"))
     if suffix == ".xml":
         return parse_jats(path)
+    if suffix == ".pdf":
+        return load_pdf(path)
 
     raw = path.read_bytes()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):

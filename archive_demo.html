@@ -26,8 +26,8 @@
   <p>上传文档，预览多级目录树，确认跨主题文档的归档位置，然后下载 ZIP。</p>
   <form id="organizer">
     <label for="files">选择文档</label>
-    <input id="files" type="file" multiple accept=".txt,.xml,.json">
-    <p><small>支持 TXT（首行是标题，兼容 UTF-8、Windows-1252 和带 BOM 的 UTF-16）、JATS XML 和已解析的 JSON。每份最多 1 MiB。</small></p>
+    <input id="files" type="file" multiple accept=".pdf,.txt,.xml,.json">
+    <p><small>支持带文字层的 PDF（每份最多 5 MiB）、TXT（首行是标题）、JATS XML 和已解析的 JSON（每份最多 1 MiB）。</small></p>
     <div class="actions">
       <button type="submit">生成目录树</button>
       <button type="button" id="sample">试用示例</button>
@@ -160,7 +160,10 @@ function organize(files) {
         batch = rows = undefined;
         tree.hidden = true;
         if (!files.length || files.length > 20) throw new Error('请选择 1 到 20 个文件。');
-        if (files.some(file => file.size > 1024 * 1024)) throw new Error('每份文件最多 1 MiB。');
+        for (const file of files) {
+            const limit = /\.pdf$/i.test(file.name) ? 5 : 1;
+            if (file.size > limit * 1024 * 1024) throw new Error(file.name + ' 超过 ' + limit + ' MiB。');
+        }
         if (!folders) {
             const response = await fetch('/archive/folders');
             if (!response.ok) throw new Error('无法读取目录。');

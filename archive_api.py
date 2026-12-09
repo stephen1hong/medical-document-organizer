@@ -20,6 +20,7 @@ router = APIRouter(prefix="/archive")
 TAXONOMY = DATA_DIR / "taxonomy.csv"
 MAX_FILES = 20
 MAX_FILE_BYTES = 1024 * 1024
+MAX_PDF_BYTES = 5 * MAX_FILE_BYTES
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
 
 
@@ -60,14 +61,16 @@ def process(batch: Batch, download: bool):
                 or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
                 or PureWindowsPath(name).is_reserved() or Path(name).suffix.lower() not in SUPPORTED
             ):
-                raise ValueError("Use valid, plain filenames ending in TXT, XML, or JSON.")
+                raise ValueError("Use valid, plain filenames ending in PDF, TXT, XML, or JSON.")
             if name.casefold() in names:
                 raise ValueError(f"Duplicate filename: {name}")
             names.add(name.casefold())
             data = base64.b64decode(upload.content, validate=True)
-            if not data or len(data) > MAX_FILE_BYTES:
-                raise ValueError(f"{name} must be nonempty and at most 1 MiB.")
-            if Path(name).suffix.lower() == ".xml":
+            suffix = Path(name).suffix.lower()
+            limit = MAX_PDF_BYTES if suffix == ".pdf" else MAX_FILE_BYTES
+            if not data or len(data) > limit:
+                raise ValueError(f"{name} must be nonempty and at most {limit // MAX_FILE_BYTES} MiB.")
+            if suffix == ".xml":
                 # This upload format is restricted to plain UTF-8 JATS without DTDs.
                 xml = data.decode("utf-8-sig")
                 if "\x00" in xml or re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml, re.I):
