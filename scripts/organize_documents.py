@@ -62,7 +62,15 @@ def load_document(path: Path) -> dict:
     if suffix == ".xml":
         return parse_jats(path)
 
-    text = path.read_text(encoding="utf-8-sig").strip()
+    raw = path.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16")
+    else:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252")
+    text = text.strip()
     if not text:
         raise ValueError(f"{path.name} is empty.")
     title, _, body = text.partition("\n")

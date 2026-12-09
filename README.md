@@ -22,7 +22,7 @@ Expand a folder or review queue, open a paper, and select **Run classification**
 
 ## Upload and archive demo
 
-Run the FastAPI server from the project root with `python -m uvicorn demo_api:app --port 8001`, then open [the archive demo](http://127.0.0.1:8001/archive). The sample button works without downloading any papers. You can also select your own UTF-8 TXT files (title on the first line), supported JATS XML files without DTD declarations, or parsed article JSON files.
+Run the FastAPI server from the project root with `python -m uvicorn demo_api:app --port 8001`, then open [the archive demo](http://127.0.0.1:8001/archive). The sample button works without downloading any papers. You can also select your own TXT files (title on the first line, encoded as UTF-8, Windows-1252, or UTF-16 with a BOM), supported JATS XML files without DTD declarations, or parsed article JSON files.
 
 The demo copies documents into real nested folders inside a ZIP and includes a manifest with filing decisions and evidence IDs. Files with multiple candidate topics go to **Needs review**. Choose a destination in the preview to confirm placement. Unmatched files go to **Out of scope**. The server builds each archive in a temporary directory for that request.
 
