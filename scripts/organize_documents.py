@@ -6,10 +6,14 @@ import json
 import re
 import shutil
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
-from classify_keywords import classify
-from parse_jats import parse_jats
+if __package__:
+    from .classify_keywords import classify
+    from .parse_jats import parse_jats
+else:
+    from classify_keywords import classify
+    from parse_jats import parse_jats
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 SUPPORTED = {".json", ".xml", ".txt"}
@@ -37,7 +41,7 @@ def load_folders(path: Path) -> dict[str, Path]:
             if (
                 not name or name in {".", ".."} or name.rstrip(" .") != name
                 or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
-                or Path(name).is_reserved()
+                or PureWindowsPath(name).is_reserved()
             ):
                 raise ValueError(f"Invalid folder name: {name!r}")
             names.append(name)
@@ -74,9 +78,9 @@ def load_document(path: Path) -> dict:
     }
 
 
-def organize(input_dir: Path, output: Path, taxonomy: Path, review: Path | None) -> None:
+def organize(input_dir: Path, output: Path, taxonomy: Path, assignments: dict | None = None) -> list[dict]:
     folders = load_folders(taxonomy)
-    assignments = json.loads(review.read_text(encoding="utf-8-sig")) if review else {}
+    assignments = {} if assignments is None else assignments
     if not isinstance(assignments, dict):
         raise ValueError("Review assignments must be an object mapping filenames to folder IDs.")
     sources = sorted(
@@ -92,7 +96,6 @@ def organize(input_dir: Path, output: Path, taxonomy: Path, review: Path | None)
         raise ValueError(f"Output already exists. Choose a new output directory: {output}")
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    counts = dict.fromkeys(("filed", *QUEUES), 0)
     with tempfile.TemporaryDirectory(prefix=".organize-", dir=output.parent) as temp:
         stage = Path(temp) / "archive"
         stage.mkdir()
@@ -108,7 +111,8 @@ def organize(input_dir: Path, output: Path, taxonomy: Path, review: Path | None)
             if len(set(candidates)) > 1:
                 status, folder = "needs_review", None
             if source.name in assignments:
-                if status != "needs_review" or assignments[source.name] not in folders:
+                if (status != "needs_review" or not isinstance(assignments[source.name], str)
+                        or assignments[source.name] not in folders):
                     raise ValueError(f"Invalid review assignment for {source.name}.")
                 status, folder = "filed", assignments[source.name]
 
@@ -117,7 +121,6 @@ def organize(input_dir: Path, output: Path, taxonomy: Path, review: Path | None)
             path = stage / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, path)
-            counts[status] += 1
             manifest.append({
                 "source": source.name,
                 "title": doc["title"],
@@ -135,9 +138,7 @@ def organize(input_dir: Path, output: Path, taxonomy: Path, review: Path | None)
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         stage.rename(output)
-    print(f"Archived {len(sources)} documents to {output}")
-    for status, count in counts.items():
-        print(f"{status}: {count}")
+    return manifest
 
 
 def main() -> None:
@@ -148,7 +149,11 @@ def main() -> None:
     parser.add_argument("--review", type=Path, help="JSON mapping reviewed filenames to folder IDs")
     args = parser.parse_args()
     try:
-        organize(args.input_dir, args.output_dir, args.taxonomy, args.review)
+        assignments = json.loads(args.review.read_text(encoding="utf-8-sig")) if args.review else None
+        manifest = organize(args.input_dir, args.output_dir, args.taxonomy, assignments)
+        print(f"Archived {len(manifest)} documents to {args.output_dir}")
+        for status in ("filed", *QUEUES):
+            print(f"{status}: {sum(row['status'] == status for row in manifest)}")
     except (ValueError, OSError) as error:
         parser.exit(1, f"Archive failed: {error}\n")
 

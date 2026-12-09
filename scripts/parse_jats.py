@@ -38,7 +38,16 @@ def parse_jats(xml_path: Path) -> dict:
 
     walk_section(body, [])
 
-    abstract_node = article.find("front/article-meta/abstract")
+    #abstract_node = article.find("front/article-meta/abstract")
+    abstract_nodes = article.findall("front/article-meta/abstract")
+
+    abstract_node = max(
+        abstract_nodes,
+        key=lambda node: sum(
+            len(clean_text(paragraph)) for paragraph in node.iter("p")
+        ),
+        default=None,
+    )
     abstract_parts = []
     subject_terms = []
 

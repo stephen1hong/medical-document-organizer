@@ -6,7 +6,10 @@ from fastapi import FastAPI, HTTPException
 from scripts.classify_keywords import classify
 from fastapi.responses import FileResponse
 
+from archive_api import router as archive_router
+
 app = FastAPI(title="Medical Document Organizer")
+app.include_router(archive_router)
 PROCESSED_DIR = Path(__file__).resolve().parent / "data" / "processed"
 
 

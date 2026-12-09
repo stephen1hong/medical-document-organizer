@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>医疗文档归档工具</title>
+<style>
+  :root { font: 16px/1.6 system-ui, sans-serif; color: #163532; background: #eff5f2; }
+  main { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
+  h1 { line-height: 1.2; }
+  form, #tree { background: white; padding: 1rem; border: 1px solid #cadbd4; border-radius: .75rem; }
+  input, select, button { font: inherit; max-width: 100%; }
+  button { padding: .45rem .8rem; border-radius: .45rem; border: 1px solid #276358; color: #174c43; background: #fff; cursor: pointer; }
+  button[type=submit] { background: #176557; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+  details { padding: .25rem 0; }
+  details > details, details > div { margin-left: 1.1rem; padding-left: .65rem; border-left: 1px solid #cadbd4; }
+  summary { cursor: pointer; font-weight: 650; }
+  .paper { overflow-wrap: anywhere; padding: .45rem 0; }
+  .paper small { display: block; color: #456962; }
+  .paper label { display: inline-block; margin-top: .35rem; }
+  #status { min-height: 1.6em; }
+</style>
+<main>
+  <h1>医疗文档归档工具</h1>
+  <p>上传文档，预览多级目录树，确认跨主题文档的归档位置，然后下载 ZIP。</p>
+  <form id="organizer">
+    <label for="files">选择文档</label>
+    <input id="files" type="file" multiple accept=".txt,.xml,.json">
+    <p><small>支持 UTF-8 TXT（首行是标题）、JATS XML 和已解析的 JSON。每份最多 1 MiB。</small></p>
+    <div class="actions">
+      <button type="submit">生成目录树</button>
+      <button type="button" id="sample">试用示例</button>
+      <button type="button" id="download" disabled>下载归档 ZIP</button>
+    </div>
+  </form>
+  <p id="status" role="status"></p>
+  <section id="tree" aria-label="归档目录" hidden></section>
+</main>
+<script>
+const form = document.querySelector('#organizer');
+const input = document.querySelector('#files');
+const tree = document.querySelector('#tree');
+const status = document.querySelector('#status');
+const download = document.querySelector('#download');
+const sample = document.querySelector('#sample');
+let batch;
+let rows;
+let folders;
+let busy = false;
+
+const samples = [
+    ['heart-failure.txt', 'Heart failure diagnosis\n\nThis paper reviews the diagnosis of heart failure.'],
+    ['type-1-diabetes.txt', 'Type 1 diabetes and insulin pumps\n\nThis paper reviews insulin pumps for type 1 diabetes.'],
+    ['cardiorenal.txt', 'Heart failure, type 2 diabetes, and chronic kidney disease\n\nThis review examines all three topics together.'],
+    ['asthma.txt', 'Asthma management\n\nThis paper reviews inhaled treatments for asthma.']
+];
+
+function encode(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('无法读取文件。'));
+        reader.onload = () => resolve({name: file.name, content: reader.result.split(',')[1]});
+        reader.readAsDataURL(file);
+    });
+}
+
+async function request(bundle = false) {
+    const response = await fetch('/archive/organize' + (bundle ? '?download=true' : ''), {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(batch)
+    });
+    if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.detail);
+    }
+    return bundle ? response.blob() : response.json();
+}
+
+function folder(name, parent) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = name;
+    details.append(summary);
+    details.open = true;
+    parent.append(details);
+    return details;
+}
+
+function render() {
+    tree.replaceChildren();
+    const root = folder('Medical Documents', tree);
+    const paths = new Map([['', root]]);
+    for (const row of [...rows].sort((a, b) => a.relative_path.localeCompare(b.relative_path))) {
+        const parts = row.relative_path.split('/').slice(0, -1);
+        let current = '';
+        for (const part of parts) {
+            const parent = current;
+            current = parent ? parent + '/' + part : part;
+            if (!paths.has(current)) paths.set(current, folder(part, paths.get(parent)));
+        }
+        const item = document.createElement('div');
+        item.className = 'paper';
+        item.textContent = row.source;
+        const meta = document.createElement('small');
+        const evidence = Object.values(row.evidence_ids).flat();
+        meta.textContent = row.title + (evidence.length ? ' · ' + [...new Set(evidence)].join(', ') : '');
+        item.append(meta);
+        if (row.status === 'needs_review' || row.user_confirmed) {
+            const label = document.createElement('label');
+            label.textContent = '确认归档位置 ';
+            const select = document.createElement('select');
+            select.add(new Option('保留待审', ''));
+            for (const [id, name] of Object.entries(folders)) select.add(new Option(name, id));
+            select.value = batch.assignments[row.source] || '';
+            select.disabled = busy;
+            select.addEventListener('change', async () => {
+                const previous = batch.assignments[row.source];
+                const next = select.value;
+                await perform(async () => {
+                    if (next) batch.assignments[row.source] = next;
+                    else delete batch.assignments[row.source];
+                    try {
+                        rows = await request();
+                    } catch (error) {
+                        if (previous) batch.assignments[row.source] = previous;
+                        else delete batch.assignments[row.source];
+                        throw error;
+                    }
+                });
+            });
+            label.append(select);
+            item.append(label);
+        }
+        paths.get(current).append(item);
+    }
+    tree.hidden = false;
+}
+
+async function perform(action) {
+    if (busy) return;
+    busy = true;
+    for (const element of document.querySelectorAll('button, select, input')) element.disabled = true;
+    try {
+        await action();
+        if (rows) status.textContent = '目录已生成，共 ' + rows.length + ' 份文档。';
+    } catch (error) {
+        status.textContent = error.message;
+    } finally {
+        busy = false;
+        input.disabled = sample.disabled = form.querySelector('[type=submit]').disabled = false;
+        download.disabled = !rows;
+        if (rows) render();
+    }
+}
+
+function organize(files) {
+    return perform(async () => {
+        batch = rows = undefined;
+        tree.hidden = true;
+        if (!files.length || files.length > 20) throw new Error('请选择 1 到 20 个文件。');
+        if (files.some(file => file.size > 1024 * 1024)) throw new Error('每份文件最多 1 MiB。');
+        if (!folders) {
+            const response = await fetch('/archive/folders');
+            if (!response.ok) throw new Error('无法读取目录。');
+            folders = await response.json();
+        }
+        batch = {files: await Promise.all(files.map(encode)), assignments: Object.create(null)};
+        rows = await request();
+    });
+}
+
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    organize([...input.files]);
+});
+sample.addEventListener('click', () => organize(samples.map(([name, content]) => new File([content], name))));
+download.addEventListener('click', () => perform(async () => {
+    const url = URL.createObjectURL(await request(true));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'medical-documents.zip';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}));
+</script>
+</html>
