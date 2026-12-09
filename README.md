@@ -50,7 +50,7 @@ The baseline should report **3/3 filing checks passed** and **2/2 annotated evid
 
 ## Contributors
 
-- **Stephen H.** — Project design, architecture, and testing.
-- **ChatGPT (OpenAI)** — Assisted with design discussions, implementation, troubleshooting, and documentation.
-sign, and testing.
-- **ChatGPT (OpenAI)** — Assisted with design discussions, implementation, troubleshooting, and documentation.
+- **Stephen H.** — Project design, architecture.
+- **ChatGPT (OpenAI)** — Assisted with design discussions, implementation, troubleshooting, testing, and documentation
+sign.
+
