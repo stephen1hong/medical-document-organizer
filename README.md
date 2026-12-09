@@ -1,29 +1,30 @@
 # Medical Document Organizer
 
-This project organizes medical research papers into a browsable folder tree and shows the paragraphs that support each candidate topic. The demo covers heart failure, type 2 diabetes, and chronic kidney disease (CKD).
+Organize medical research papers by topic and see the evidence behind each filing decision. The project covers heart failure, type 1 and type 2 diabetes, and chronic kidney disease in the hosted demo.
 
-Each paper gets one of three outcomes:
+## Live demo
 
-| Outcome | What it means | Demo example |
-|---|---|---|
-| **Filed** | One topic matched the title, so the paper gets one primary folder. | HFpEF review (`PMC11371894`) → Cardiovascular → Heart Failure |
-| **Needs review** | Multiple topics matched the title. The paper stays in the review queue with its candidate topics. | FINE-HEART (`PMC11645272`) |
-| **Out of scope** | The title matched none of the demo topics. | Acute appendicitis (`PMC11642592`) |
+**[Try the 12-paper demo](https://medical-document-organizer-demo-v1.onrender.com/)**
+
+Expand a folder or review queue, open a paper, and select **Run classification** to see its decision and supporting paragraph IDs. Each paper links to its source on PubMed Central.
+
+| Outcome | Meaning | Papers in the live demo |
+| --- | --- | ---: |
+| Filed | The paper has a primary topic folder. | 8 |
+| Needs review | The paper is in scope and requires review before filing. | 1 |
+| Out of scope | The paper falls outside the supported topics. | 3 |
 
 ## How it works
 
-1. **Download.** `fetch_corpus.py` reads the three PMCIDs in [the seed list](data/seed_pmcids.txt) and downloads the published articles as JATS XML from Europe PMC.
-2. **Parse.** `parse_jats.py` extracts the title, abstract, and body paragraphs. Each body paragraph gets an ID so the demo can show exactly where its evidence came from.
-3. **Classify and retrieve evidence.** `classify_keywords.py` matches the title against keywords for the supported topics. For each candidate topic, it retrieves up to three matching body paragraphs. The [taxonomy](data/taxonomy.csv) defines the folder tree. The [manual labels](data/labels.csv) provide expected results for the smoke tests.
-4. **Build and serve the demo.** `export_predictions.py` saves the filing decisions, and `build_demo.py` generates the browsable page. FastAPI serves the page. Clicking **Run classification** reruns the Python classifier for that paper.
+1. **Download and parse.** Fetch JATS XML from Europe PMC and extract the title, abstract, and body paragraphs. The parser assigns each paragraph an ID.
+2. **Classify and retrieve evidence.** The rule-based classifier identifies candidate topics and returns up to three supporting paragraphs per candidate. The [taxonomy](data/taxonomy.csv) defines the folder tree.
+3. **Build and serve.** The exporter saves predictions, the page builder generates HTML, and FastAPI serves the page and runs classification when requested.
 
-The current classifier is a keyword baseline. The three seed papers test the three filing outcomes and evidence retrieval. They are also the demo examples.
+## Run locally from a fresh clone
 
-## Run the demo locally
+The files in this repository reproduce the original **three-paper baseline** using the [seed list](data/seed_pmcids.txt) and [expected labels](data/labels.csv). The hosted demo uses an expanded corpus and updated rules.
 
-You’ll need Git, Python 3.13, and internet access for the initial setup and article downloads. The commands below use Windows PowerShell.
-
-### 1. Clone and install
+Use Git, Python 3.13, and an internet connection. In Windows PowerShell, run:
 
 ```powershell
 git clone https://github.com/stephen1hong/medical-document-organizer.git
@@ -32,49 +33,24 @@ Set-Location .\medical-document-organizer
 py -3.13 -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install -r .\requirements.txt
-```
 
-If you already cloned the repository, start in its root folder and skip the clone command. If your Python installation has no `py` launcher, use the full path to your Python 3.13 executable to create the environment.
-
-### 2. Download and build
-
-```powershell
 & $python .\scripts\fetch_corpus.py --ids-file .\data\seed_pmcids.txt
-
-$articles = @(Get-ChildItem -LiteralPath .\data\raw -Filter 'PMC*.xml' -File)
-if ($articles.Count -ne 3) {
-    throw "Expected three seed XML files. Check the download output and rerun the fetch command."
-}
-
-foreach ($article in $articles) {
-    & $python .\scripts\parse_jats.py $article.FullName
-    if ($LASTEXITCODE -ne 0) { throw "Parsing failed: $($article.Name)" }
+foreach ($pmcid in @('PMC11371894', 'PMC11645272', 'PMC11642592')) {
+    & $python .\scripts\parse_jats.py ".\data\raw\$pmcid.xml"
+    if ($LASTEXITCODE -ne 0) { throw "Parsing failed for $pmcid" }
 }
 
 & $python .\scripts\classify_keywords.py
 & $python .\scripts\export_predictions.py
 & $python .\scripts\build_demo.py
-```
-
-If a download times out, rerun the fetch command. It skips files already saved. With the three seed papers, the evaluation should report **3/3 filing smoke tests passed** and **2/2 evidence hits**.
-
-### 3. Try the live demo
-
-```powershell
 & $python -m uvicorn demo_api:app --port 8001
 ```
 
-Open [the demo in your browser](http://127.0.0.1:8001/). Expand a paper and click **Run classification**. Start with **FINE-HEART** under **Needs review**. The live result should show three candidate topics and include `PMC11645272:p0002` under heart failure.
-
-The repository tracks the seed list, taxonomy, and labels. Setup generates the downloaded XML, parsed JSON, predictions, and demo HTML locally.
-
-## Live demo
-
-[Try the 12-paper demo](https://medical-document-organizer-demo-v1.onrender.com/)
-
-Browse medical research papers by topic, then select **Run classification** to see the filing decision and supporting paragraph IDs. The local setup below uses the original three-paper seed set.
+The baseline should report **3/3 filing checks passed** and **2/2 annotated evidence hits**. If a download times out, rerun the fetch command before parsing. Open [the local demo](http://127.0.0.1:8001/) and try **Run classification** on the FINE-HEART paper under **Needs review**.
 
 ## Contributors
 
-- **Stephen H.** — Project & architect design, and testing.
+- **Stephen H.** — Project design, architecture, and testing.
+- **ChatGPT (OpenAI)** — Assisted with design discussions, implementation, troubleshooting, and documentation.
+sign, and testing.
 - **ChatGPT (OpenAI)** — Assisted with design discussions, implementation, troubleshooting, and documentation.
